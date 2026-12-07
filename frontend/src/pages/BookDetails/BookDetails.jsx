@@ -704,6 +704,25 @@ function BookDetails() {
             <div className="info-section">
               <h1 className="title">{title}</h1>
 
+              {/* "Book 10 of 14: Series name" — only when the book has a real
+                  sequence number. Series without numbering show nothing here. */}
+              {book.series_name && String(book.series_volume ?? '').trim() !== '' && (
+                <Link
+                  to={`/series/${book.series_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`}
+                  state={{ currentBookId: book.id, currentSeriesVolume: book.series_volume, fromBookTitle: title }}
+                  className="series-position"
+                >
+                  <Layers size={14} />
+                  {isDE ? 'Band' : 'Book'} {String(book.series_volume).trim()}
+                  {(() => {
+                    // explicit total (admin field) wins; otherwise the highest volume on the site
+                    const total = Number(book.series_total) > 0 ? Number(book.series_total) : Number(book.series_max_volume) || 0;
+                    return total > 0 ? (isDE ? ` von ${total}` : ` of ${total}`) : '';
+                  })()}
+                  {': '}{book.series_name}
+                </Link>
+              )}
+
               {isDE && book.title_en && book.title_en !== book.title_de && (
                 <p className="original-title">Original title: {book.title_en}</p>
               )}

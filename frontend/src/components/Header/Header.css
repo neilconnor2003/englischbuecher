@@ -485,3 +485,29 @@
   }
   .auth-links { gap: 8px; }
 }
+/* ── Search box: typed text vertically centred (fix) ───────────────
+   The inner search wrapper must fill the selector's padding box
+   (top/bottom 0, height 100%) and the real <input> must centre its own
+   text; the earlier fixed 42px heights pushed typed text ~2px+ low. */
+.search-bar .ant-select .ant-select-selection-search {
+  top: 0 !important;
+  bottom: 0 !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+}
+.search-bar .ant-select .ant-select-selection-search-input {
+  height: 100% !important;
+  line-height: normal !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  align-self: center;
+}
+.search-bar .ant-select .ant-select-selection-placeholder {
+  height: auto !important;
+  line-height: normal !important;
+  top: 50% !important;
+  transform: translateY(-50%);
+}
+/* keep typed text clear of the magnifier icon on the right */
+.search-bar .ant-select-selector { padding-right: 40px !important; }

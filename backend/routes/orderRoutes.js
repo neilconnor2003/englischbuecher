@@ -212,18 +212,19 @@ async function sendGiftListEmails({ transporter, db, orderId }) {
       urows.forEach(u => { users[u.id] = u; });
     }
 
-    const wrap = (inner, ctaHref, ctaLabel) => `
-      <div style="font-family:-apple-system,'Segoe UI',sans-serif;max-width:560px;margin:0 auto;">
-        <div style="background:linear-gradient(135deg,#1f1633,#3b1d6e);padding:28px 32px;border-radius:12px 12px 0 0;">
-          <div style="color:#c4b5fd;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">EnglischBücher</div>
-        </div>
-        <div style="padding:26px 32px;border:1px solid #ede9fe;border-top:none;border-radius:0 0 12px 12px;color:#2d2540;font-size:15px;line-height:1.55;">
-          ${inner}
-          <div style="text-align:center;margin-top:26px;">
-            <a href="${ctaHref}" style="display:inline-block;background:#7C3AED;color:#fff;padding:12px 26px;border-radius:999px;text-decoration:none;font-weight:700;font-size:14px;">${ctaLabel}</a>
-          </div>
-        </div>
-      </div>`;
+    // Uses the shared branded template (same as all other site emails).
+    const { buildEmail } = require('../utils/emailTemplate');
+    const wrap = (inner, ctaHref, ctaLabel, lang, subject, headerTitle) => buildEmail({
+      lang,
+      title: escHtml(subject),
+      headerTitle,
+      headerEmoji: '🎁',
+      bodyHtml: `
+        ${inner}
+        <div style="text-align:center;margin:26px 0 6px;">
+          <a href="${ctaHref}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#5e42d6);color:#fff;padding:14px 36px;border-radius:999px;text-decoration:none;font-weight:700;font-size:15px;box-shadow:0 6px 20px rgba(124,58,237,0.35);">${ctaLabel}</a>
+        </div>`,
+    });
 
     const send = async ({ to, subject, html, type }) => {
       try {
@@ -265,7 +266,8 @@ async function sendGiftListEmails({ transporter, db, orderId }) {
         : `<h2 style="margin:0 0 12px;color:#4c1d95;">Good news${name ? ', ' + name : ''}!</h2>
            <p>Someone just gave a gift from your gift list <strong>“${title}”</strong>.</p>
            <p style="color:#6b5f85;">To keep it a surprise, we won't tell you who or what.</p>`,
-        `${frontend}/lists`, de ? 'Meine Geschenklisten' : 'My gift lists');
+        `${frontend}/lists`, de ? 'Meine Geschenklisten' : 'My gift lists',
+        de ? 'de' : 'en', subject, de ? 'Deine Geschenkliste' : 'Your gift list');
       await send({ to: owner.email, subject, html, type: 'GiftListOwnerNotice' });
     }
 
@@ -288,7 +290,8 @@ async function sendGiftListEmails({ transporter, db, orderId }) {
            <p>Your gift has been marked on the list, so nobody buys the same thing twice:</p>
            <ul style="padding-left:20px;">${lines}</ul>
            <p style="color:#6b5f85;">Your invoice for order #${orderId} follows separately.</p>`,
-        `${frontend}/g/${slug}`, de ? 'Zur Geschenkliste' : 'Back to the gift list');
+        `${frontend}/g/${slug}`, de ? 'Zur Geschenkliste' : 'Back to the gift list',
+        de ? 'de' : 'en', subject, de ? 'Danke für dein Geschenk' : 'Thank you for your gift');
       await send({ to: giver.email, subject, html, type: 'GiftListGiverConfirmation' });
     }
   } catch (err) {

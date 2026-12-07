@@ -50,6 +50,7 @@ import NotFound from './pages/FooterPages/notfound';
 import Books from './pages/Books/Books';
 import AuthorDetails from './pages/AuthorDetails/AuthorDetails';
 import Series from './pages/Series/Series';
+import FloatingCartButton from './components/Cart/FloatingCartButton';
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
@@ -134,6 +135,7 @@ const AppContent = () => {
       />
 
       <CookieConsent />
+      <FloatingCartButton />
     </>
   );
 };

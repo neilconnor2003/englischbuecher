@@ -1336,3 +1336,19 @@
   text-align: center;
   margin: 0 0 16px;
 }
+/* "Book 10 of 14: Series name" line under the title */
+.series-position {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #faf5ff;
+  border: 1px solid #ede9fe;
+  color: #7C3AED;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.series-position:hover { background: #ede9fe; }

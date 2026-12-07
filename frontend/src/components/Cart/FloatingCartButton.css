@@ -1,0 +1,55 @@
+/* src/components/Cart/FloatingCartButton.css */
+.floating-cart {
+  position: fixed;
+  right: 16px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 900;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  text-decoration: none;
+  background: linear-gradient(135deg, #7C3AED, #5B21B6);
+  box-shadow: 0 10px 28px rgba(91, 33, 182, .45), 0 2px 6px rgba(0, 0, 0, .18);
+  transition: transform .2s ease, box-shadow .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.floating-cart:hover { transform: translateY(-3px) scale(1.04); }
+.floating-cart:active { transform: scale(.96); }
+.floating-cart.is-bump { animation: floating-cart-bump .5s ease; }
+
+.floating-cart-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #f43f5e;
+  color: #fff;
+  border: 2px solid #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+
+@keyframes floating-cart-bump {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.22) rotate(-8deg); }
+  70%  { transform: scale(.95) rotate(4deg); }
+  100% { transform: scale(1); }
+}
+
+/* Keep clear of the cookie banner when it is open on small screens */
+@media (max-width: 600px) {
+  .floating-cart { right: 12px; width: 54px; height: 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-cart, .floating-cart.is-bump { animation: none; transition: none; }
+}
