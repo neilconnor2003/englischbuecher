@@ -297,6 +297,7 @@ const BookModal = ({ isOpen, onClose, book, onSave, fields = [], forceIsbnMode =
         translator: book?.translator || '',
         series_name: book?.series_name || '',
         series_volume: book?.series_volume || '',
+        series_total: book?.series_total ?? '',
         reading_age: book?.reading_age || '',
         is_featured: book?.is_featured || 0,
         is_new_release: book?.is_new_release || 0,
@@ -346,6 +347,7 @@ const BookModal = ({ isOpen, onClose, book, onSave, fields = [], forceIsbnMode =
         translator: '',
         series_name: '',
         series_volume: '',
+        series_total: '',
         reading_age: '',
         is_featured: 0,
         is_new_release: 0,
@@ -468,6 +470,7 @@ const BookModal = ({ isOpen, onClose, book, onSave, fields = [], forceIsbnMode =
       translator: enriched?.translator || '',
       series_name: enriched?.series_name || '',
       series_volume: enriched?.series_volume || '',
+      series_total: enriched?.series_total ?? '',
       reading_age: enriched?.reading_age || '',
 
       slug:
@@ -945,6 +948,7 @@ const BookModal = ({ isOpen, onClose, book, onSave, fields = [], forceIsbnMode =
       translator: data.translator?.trim() || null,
       series_name: data.series_name?.trim() || null,
       series_volume: data.series_volume?.trim() || null,
+      series_total: (data.series_total !== '' && data.series_total != null && Number(data.series_total) > 0) ? Number(data.series_total) : null,
       reading_age: data.reading_age?.trim() || null,
       tags: Array.isArray(data.tags) ? data.tags.join(', ').trim() || null : (data.tags?.trim() || null),
 
@@ -1033,6 +1037,7 @@ const BookModal = ({ isOpen, onClose, book, onSave, fields = [], forceIsbnMode =
     { name: 'translator', label: 'Translator', type: 'text' },
     { name: 'series_name', label: 'Series Name', type: 'text' },
     { name: 'series_volume', label: 'Series Volume', type: 'text' },
+    { name: 'series_total', label: 'Books in series (total, optional)', type: 'number', placeholder: 'e.g., 14' },
     { name: 'reading_age', label: 'Reading Age', type: 'text', placeholder: 'e.g., 9–12 (Middle Grade)' },
     { name: 'tags', label: 'Tags (comma separated)', type: 'text' },
     { name: 'rating', label: 'Rating', type: 'number', step: '0.1' },

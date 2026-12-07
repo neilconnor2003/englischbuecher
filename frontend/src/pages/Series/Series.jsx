@@ -520,17 +520,19 @@ function Series() {
 
                                             <div className="series-book-grid">
 
-                                                <div className="series-book-cover-wrap">
+                                                <Link to={generateBookUrl(book)} className="series-book-cover-wrap" aria-label={book.title_en || 'Book'}>
                                                     <img
                                                         src={book.image || '/book-placeholder.png'}
                                                         alt={book.title_en || 'Book'}
                                                         className="series-book-cover"
                                                     />
-                                                </div>
+                                                </Link>
 
                                                 <div className="series-book-main">
                                                     <h3 className="series-book-title">
-                                                        {isDE ? (book.title_de || book.title_en) : book.title_en}
+                                                        <Link to={generateBookUrl(book)} className="series-book-title-link">
+                                                            {isDE ? (book.title_de || book.title_en) : book.title_en}
+                                                        </Link>
                                                     </h3>
 
                                                     {authorNames && (

@@ -20,6 +20,7 @@ import { AutoComplete, Avatar, Dropdown, Drawer } from 'antd';
 import CategoryMenu from '../CategoryMenu/CategoryMenu';
 import axios from 'axios';
 import config from '../../config';
+import { generateBookUrl } from '../../utils/seoUrl';
 import './Header.css';
 import CategoryMenuDrawer from '../CategoryMenu/CategoryMenuDrawer';
 
@@ -75,17 +76,23 @@ function HeaderAfterLogin() {
       });
 
       const list = Array.isArray(res.data) ? res.data.slice(0, 5) : [];
+      const qLooksLikeIsbn = /^[\d\-\s]{6,}$/.test(q);
       const opts = list.map(b => {
         const title = b.title_en || b.title_de || '';
         const author = b.author || '';
         const isbn = b.isbn13 || b.isbn10 || '';
+        // The value is what ends up in the search box when a suggestion is
+        // picked, so it must be the title — never the ISBN. The ISBN is only
+        // shown inside the suggestion when the visitor is typing a number.
         return {
-          value: isbn || title || author || q,
+          key: String(b.id ?? (isbn || title)),
+          value: title || author || isbn || q,
+          book: b,
           label: (
             <div className="suggest-item">
               <span className="suggest-title">{title}</span>
               {author && <span className="suggest-author"> · {author}</span>}
-              {isbn && <span className="suggest-isbn"> · {isbn}</span>}
+              {isbn && qLooksLikeIsbn && <span className="suggest-isbn"> · {isbn}</span>}
             </div>
           )
         };
@@ -118,7 +125,15 @@ function HeaderAfterLogin() {
     navigate(`/books?q=${encodeURIComponent(q)}`);
   };
 
-  const onSelect = (val) => {
+  const onSelect = (val, option) => {
+    // A suggestion carries its book → go straight to that book's page.
+    // Falls back to a normal search if for any reason it has no book.
+    if (option && option.book) {
+      setTerm(val);
+      setOptions([]);
+      navigate(generateBookUrl(option.book));
+      return;
+    }
     navigate(`/books?q=${encodeURIComponent(val)}`);
   };
 

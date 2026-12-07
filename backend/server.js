@@ -915,7 +915,8 @@ const computeWorkId = (titleEn, titleDe, author) => {
   });
 
   // GET /api/admin/book-requests  — using db.query to avoid server-prepared LIMIT issues
-  app.get('/api/admin/book-requests', async (req, res) => {
+  app.get('/api/admin/book-requests', authMiddleware, async (req, res) => {
+    if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
     const pageRaw = Number(req.query.page);
     const limitRaw = Number(req.query.limit);
 
@@ -961,6 +962,89 @@ const computeWorkId = (titleEn, titleDe, author) => {
       res.json({ requests: rows, total });
     } catch (err) {
       console.error('GET /api/admin/book-requests error:', err);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+
+  // POST /api/admin/book-requests/:id/email
+  // Admin types the message body; it is wrapped in the same branded template
+  // as every other site email, sent, and logged in sent_emails
+  // (type 'BookRequestReply') so it shows up in the Email Logs page.
+  app.post('/api/admin/book-requests/:id/email', authMiddleware, async (req, res) => {
+    if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const { buildEmail, SENDER_NAME } = require('./utils/emailTemplate');
+
+    const message = String(req.body.message || '').trim();
+    if (!message) return res.status(400).json({ error: 'Message is empty' });
+    if (message.length > 10000) return res.status(400).json({ error: 'Message is too long' });
+
+    try {
+      const [[reqRow]] = await db.execute(
+        `SELECT br.*, u.email AS user_email, u.language AS user_language
+         FROM book_requests br
+         LEFT JOIN users u ON u.id = br.user_id
+         WHERE br.id = ?`,
+        [req.params.id]
+      );
+      if (!reqRow) return res.status(404).json({ error: 'Request not found' });
+
+      const to = reqRow.requester_email || reqRow.user_email;
+      if (!to) return res.status(400).json({ error: 'This request has no email address' });
+
+      const lang = (req.body.lang === 'en' || req.body.lang === 'de')
+        ? req.body.lang
+        : (reqRow.user_language || 'de');
+      const isDe = lang === 'de';
+
+      const bookTitle = reqRow.title || '';
+      const subject = String(req.body.subject || '').trim().slice(0, 200) ||
+        (isDe ? `Zu deinem Buchwunsch${bookTitle ? `: ${bookTitle}` : ''}` : `About your book request${bookTitle ? `: ${bookTitle}` : ''}`);
+
+      // Plain text → HTML: blank line = new paragraph, single newline = <br>
+      const paragraphs = esc(message).split(/\n{2,}/).map(p =>
+        `<p style="font-size:15px;color:#333;margin:0 0 16px;">${p.replace(/\n/g, '<br>')}</p>`
+      ).join('');
+
+      const name = reqRow.requester_name ? ` ${esc(reqRow.requester_name)}` : '';
+      const bodyHtml = `
+        <p style="font-size:17px;font-weight:600;color:#1a1a2e;margin:0 0 14px;">${isDe ? `Hallo${name},` : `Hi${name},`}</p>
+        ${paragraphs}
+        <div style="font-size:15px;color:#333;margin-top:28px;">
+          ${isDe ? 'Viele Grüße,' : 'Best regards,'}<br>
+          <strong style="color:#7c3aed;">${isDe ? `Dein ${SENDER_NAME} Team` : `Your ${SENDER_NAME} Team`}</strong>
+        </div>
+      `;
+      const html = buildEmail({
+        lang,
+        title: esc(subject),
+        headerTitle: isDe ? 'Dein Buchwunsch' : 'Your Book Request',
+        headerEmoji: '📚',
+        bodyHtml,
+      });
+
+      const fromAddress = `"${SENDER_NAME}" <${process.env.SMTP_USER}>`;
+      try {
+        await transporter.sendMail({ from: fromAddress, to, subject, html });
+        await db.execute(
+          `INSERT INTO sent_emails (to_email, from_email, subject, html, status, type, created_at)
+           VALUES (?, ?, ?, ?, 'sent', 'BookRequestReply', NOW())`,
+          [to, fromAddress, subject, html]
+        ).catch(() => {});
+        return res.json({ success: true, to });
+      } catch (mailErr) {
+        console.error('Book request reply failed:', mailErr.message);
+        await db.execute(
+          `INSERT INTO sent_emails (to_email, from_email, subject, html, status, error, type, created_at)
+           VALUES (?, ?, ?, ?, 'failed', ?, 'BookRequestReply', NOW())`,
+          [to, fromAddress, subject, html, mailErr.message]
+        ).catch(() => {});
+        return res.status(502).json({ error: 'Email could not be sent: ' + mailErr.message });
+      }
+    } catch (err) {
+      console.error('POST /api/admin/book-requests/:id/email error:', err);
       res.status(500).json({ error: 'Server error' });
     }
   });
@@ -3288,7 +3372,7 @@ ${bookList}`,
         b.meta_description_en, b.meta_description_de,
         b.category_id, b.publisher, b.pages, b.publish_date,
         b.weight_grams, b.dimensions, b.format, b.edition, b.binding,
-        b.language, b.translator, b.series_name, b.series_volume, b.reading_age,
+        b.language, b.translator, b.series_name, b.series_volume, b.series_total, b.reading_age,
         b.rating, b.review_count, b.popularity_score, b.tags
       FROM books b
       WHERE b.id = ?
@@ -3337,8 +3421,23 @@ ${bookList}`,
       // 4) Legacy top-level fields for compatibility (use first author if any)
       const primary = authors[0] || null;
 
+      // Highest numeric volume among all books of the same series on the
+      // site — used as "Book N of <this>" when no explicit total is set.
+      let series_max_volume = null;
+      if (book.series_name && String(book.series_name).trim() !== '') {
+        const [[mx]] = await db.execute(
+          `SELECT MAX(CAST(series_volume AS DECIMAL(10,2))) AS mx
+           FROM books
+           WHERE LOWER(TRIM(series_name)) = LOWER(TRIM(?))
+             AND series_volume REGEXP '^[0-9]+(\\.[0-9]+)?$'`,
+          [book.series_name]
+        );
+        series_max_volume = mx && mx.mx != null ? Math.floor(Number(mx.mx)) : null;
+      }
+
       res.json({
         ...book,
+        series_max_volume,
         views: Number(viewRow.views || 0),
         authors,
         author_name: primary?.name || book.author || null,
@@ -3503,6 +3602,7 @@ ${bookList}`,
     const translator = body.translator || null;
     const series_name = body.series_name || null;
     const series_volume = body.series_volume || null;
+    const series_total = Number(body.series_total) > 0 ? Math.floor(Number(body.series_total)) : null;
     const reading_age = body.reading_age || null;
     const is_featured = body.is_featured ? 1 : 0;
     const is_new_release = body.is_new_release ? 1 : 0;
@@ -3548,8 +3648,8 @@ ${bookList}`,
         is_featured, is_new_release, is_bestseller,
         tags,
         rating, review_count, popularity_score,height_cm, length_cm, width_cm,
-        work_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        work_id, series_total
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
         title_en,
         title_de,
@@ -3594,7 +3694,8 @@ ${bookList}`,
         height_cm,
         length_cm,
         width_cm,
-        work_id
+        work_id,
+        series_total
       ]);
 
       const bookId = result.insertId;
@@ -3675,6 +3776,7 @@ ${bookList}`,
     const translator = body.translator || null;
     const series_name = body.series_name || null;
     const series_volume = body.series_volume || null;
+    const series_total = Number(body.series_total) > 0 ? Math.floor(Number(body.series_total)) : null;
     const reading_age = body.reading_age || null;
     const is_featured = body.is_featured ? 1 : 0;
     const is_new_release = body.is_new_release ? 1 : 0;
@@ -3718,7 +3820,7 @@ ${bookList}`,
         language = ?, translator = ?, series_name = ?, series_volume = ?, reading_age = ?,
         is_featured = ?, is_new_release = ?, is_bestseller = ?, tags = ?,
         rating = ?, review_count = ?, popularity_score = ?,
-        work_id = ?, height_cm=?, length_cm=?, width_cm=?
+        work_id = ?, height_cm=?, length_cm=?, width_cm=?, series_total = ?
       WHERE id = ?
     `, [
         title_en, title_de, author, isbn, isbn10, isbn13,
@@ -3730,7 +3832,7 @@ ${bookList}`,
         language, translator, series_name, series_volume, reading_age,
         is_featured, is_new_release, is_bestseller, tags,
         rating, review_count, popularity_score,
-        work_id, height_cm, length_cm, width_cm, id
+        work_id, height_cm, length_cm, width_cm, series_total, id
       ]);
 
       if (result.affectedRows === 0) {

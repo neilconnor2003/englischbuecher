@@ -1,13 +1,55 @@
 
 import React, { useState } from 'react';
-import { useGetBookRequestsQuery } from '../features/bookRequests/bookRequestsApiSlice';
-import { FileText, Search, Download, Clock } from 'lucide-react';
+import { useGetBookRequestsQuery, useSendBookRequestEmailMutation } from '../features/bookRequests/bookRequestsApiSlice';
+import { FileText, Search, Download, Clock, Mail, X, Send } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { format } from 'date-fns';
 
 const BookRequestsDashboard = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
   const limit = 10;
+
+  // --- Email dialog state ---
+  const [emailTarget, setEmailTarget] = useState(null); // the request row
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailBody, setEmailBody] = useState('');
+  const [emailLang, setEmailLang] = useState('de');
+  const [sendEmail, { isLoading: sending }] = useSendBookRequestEmailMutation();
+
+  const openEmail = (r) => {
+    setEmailTarget(r);
+    setEmailLang('de');
+    setEmailSubject(`Zu deinem Buchwunsch${r.title ? `: ${r.title}` : ''}`);
+    setEmailBody('');
+  };
+
+  const changeLang = (lang) => {
+    // Only swap the subject if it is still the untouched default.
+    const t = emailTarget?.title ? `: ${emailTarget.title}` : '';
+    const defDe = `Zu deinem Buchwunsch${t}`;
+    const defEn = `About your book request${t}`;
+    if (emailSubject === defDe || emailSubject === defEn) {
+      setEmailSubject(lang === 'de' ? defDe : defEn);
+    }
+    setEmailLang(lang);
+  };
+
+  const submitEmail = async () => {
+    if (!emailBody.trim()) { toast.error('Please type a message first'); return; }
+    try {
+      const res = await sendEmail({
+        id: emailTarget.id,
+        subject: emailSubject,
+        message: emailBody,
+        lang: emailLang,
+      }).unwrap();
+      toast.success(`Email sent to ${res.to}`);
+      setEmailTarget(null);
+    } catch (err) {
+      toast.error(err?.data?.error || 'Could not send the email');
+    }
+  };
 
   const { data, isLoading, isFetching, error } = useGetBookRequestsQuery({ page, limit, search: searchTerm });
   const requests = data?.requests || [];
@@ -91,12 +133,13 @@ const BookRequestsDashboard = () => {
                 <th className="p-4 text-left">Email</th>
                 <th className="p-4 text-left">Status</th>
                 <th className="p-4 text-left">Created</th>
+                <th className="p-4 text-left">Reply</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {requests.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-gray-500">No requests found</td>
+                  <td colSpan="7" className="p-8 text-center text-gray-500">No requests found</td>
                 </tr>
               ) : (
                 requests.map(r => (
@@ -107,6 +150,16 @@ const BookRequestsDashboard = () => {
                     <td className="p-4">{r.requester_email || '-'}</td>
                     <td className="p-4 font-bold">{r.status}</td>
                     <td className="p-4">{format(new Date(r.created_at), 'MMM d, yyyy')}</td>
+                    <td className="p-4">
+                      <button
+                        onClick={() => openEmail(r)}
+                        disabled={!r.requester_email}
+                        title={r.requester_email ? 'Write an email to this requester' : 'No email address on this request'}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-600 text-white text-sm font-semibold hover:bg-purple-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Mail className="w-4 h-4" /> Email
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -133,6 +186,77 @@ const BookRequestsDashboard = () => {
           >
             Next
           </button>
+        </div>
+      )}
+
+      {/* EMAIL DIALOG */}
+      {emailTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => !sending && setEmailTarget(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-5 border-b">
+              <div>
+                <h2 className="text-xl font-bold text-purple-800">Email the requester</h2>
+                <p className="text-sm text-gray-500">
+                  To: <strong>{emailTarget.requester_name || 'User'}</strong> &lt;{emailTarget.requester_email}&gt;
+                  {emailTarget.title ? <> · Request: <em>{emailTarget.title}</em></> : null}
+                </p>
+              </div>
+              <button onClick={() => setEmailTarget(null)} disabled={sending} className="p-2 rounded-lg hover:bg-gray-100"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex gap-2">
+                {['de', 'en'].map(l => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => changeLang(l)}
+                    className={`px-4 py-1.5 rounded-full text-sm font-bold border-2 ${emailLang === l ? 'bg-purple-600 border-purple-600 text-white' : 'border-purple-200 text-purple-700 hover:bg-purple-50'}`}
+                  >
+                    {l === 'de' ? 'Deutsch' : 'English'}
+                  </button>
+                ))}
+                <span className="text-xs text-gray-500 self-center ml-1">Language of the greeting, sign-off and footer</span>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-1">Subject</label>
+                <input
+                  value={emailSubject}
+                  onChange={(e) => setEmailSubject(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-1">Message</label>
+                <textarea
+                  value={emailBody}
+                  onChange={(e) => setEmailBody(e.target.value)}
+                  rows={9}
+                  autoFocus
+                  placeholder={emailLang === 'de'
+                    ? 'Schreibe hier deine Nachricht …\n\nLeerzeile = neuer Absatz.'
+                    : 'Type your message here …\n\nA blank line starts a new paragraph.'}
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  The greeting ({emailLang === 'de' ? '„Hallo …“' : '“Hi …”'}) and sign-off are added automatically, and everything is wrapped in the usual EnglischBücher email design.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 p-5 border-t bg-gray-50 rounded-b-2xl">
+              <button onClick={() => setEmailTarget(null)} disabled={sending} className="px-5 py-2 rounded-lg border font-semibold hover:bg-white">Cancel</button>
+              <button
+                onClick={submitEmail}
+                disabled={sending || !emailBody.trim()}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" /> {sending ? 'Sending…' : 'Send email'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
